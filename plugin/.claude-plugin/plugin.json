@@ -1,0 +1,19 @@
+{
+  "name": "claudevoice",
+  "version": "0.1.0",
+  "description": "Voice-call this Claude Code session via Aliyun Qwen-Omni-Realtime. During a call your speech and Claude's replies go to the Aliyun voice service you configure with your own key; approvals stay on the keyboard. Runs the claudevoice voice daemon from this repo via uv. macOS.",
+  "author": {
+    "name": "claudeVoice contributors"
+  },
+  "license": "MIT",
+  "displayName": "claudeVoice",
+  "keywords": [
+    "voice",
+    "realtime",
+    "speech",
+    "claude-code",
+    "qwen",
+    "aliyun",
+    "macos"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "claudevoice-local",
+  "owner": {
+    "name": "claudeVoice contributors"
+  },
+  "metadata": {
+    "description": "Voice-call your Claude Code session with Aliyun Qwen-Omni-Realtime.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "claudevoice",
+      "description": "Voice-call this Claude Code session via Aliyun Qwen-Omni-Realtime: you speak, it works, results are read aloud. Approvals stay on the keyboard. macOS.",
+      "version": "0.1.0",
+      "author": {
+        "name": "claudeVoice contributors"
+      },
+      "source": "./plugin",
+      "license": "MIT",
+      "keywords": [
+        "voice",
+        "realtime",
+        "speech",
+        "claude-code",
+        "qwen",
+        "aliyun",
+        "macos"
+      ],
+      "category": "productivity"
+    }
+  ]
+}
