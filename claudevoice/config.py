@@ -141,12 +141,20 @@ def realtime_uri() -> str:
     return f"wss://{workspace}.{region}.maas.aliyuncs.com/api-ws/v1/realtime?model={model}"
 
 
+def _is_placeholder(value: str) -> bool:
+    """The .env.example ships PASTE_YOUR_... placeholders; a non-empty placeholder is still
+    a missing setting (otherwise doctor smiles and the first connection eats a 401)."""
+    return value.strip().upper().startswith("PASTE_YOUR")
+
+
 def missing_credentials() -> list[str]:
     """Names of missing required settings — names only, never values. What doctor/start print."""
     missing = []
-    if not cfg("DASHSCOPE_API_KEY").strip():
+    key = cfg("DASHSCOPE_API_KEY").strip()
+    if not key or _is_placeholder(key):
         missing.append("DASHSCOPE_API_KEY")
-    if not cfg("QWEN_ENDPOINT").strip() and not cfg("QWEN_WORKSPACE_ID").strip():
+    workspace = cfg("QWEN_WORKSPACE_ID").strip()
+    if not cfg("QWEN_ENDPOINT").strip() and (not workspace or _is_placeholder(workspace)):
         missing.append("QWEN_WORKSPACE_ID")
     return missing
 

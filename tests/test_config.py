@@ -187,6 +187,13 @@ def test_missing_credentials_names_only(monkeypatch):
     assert config.missing_credentials() == []
 
 
+def test_placeholder_values_count_as_missing(monkeypatch):
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "PASTE_YOUR_BAILIAN_API_KEY_HERE")
+    monkeypatch.setenv("QWEN_WORKSPACE_ID", "PASTE_YOUR_WORKSPACE_ID_HERE")
+    monkeypatch.delenv("QWEN_ENDPOINT", raising=False)
+    assert config.missing_credentials() == ["DASHSCOPE_API_KEY", "QWEN_WORKSPACE_ID"]
+
+
 def test_rates_default_and_override(monkeypatch):
     monkeypatch.delenv("QWEN_INPUT_RATE", raising=False)
     assert config.input_rate() == 16000
