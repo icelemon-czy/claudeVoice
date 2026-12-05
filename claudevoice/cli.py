@@ -118,11 +118,6 @@ def cmd_doctor() -> int:
                 resolved = sd.query_devices(selector or None, kind=kind)
                 report["audio"][f"{kind}_selected"] = selector or "(system default)"
                 report["audio"][f"{kind}_resolved"] = resolved["name"]
-                if "find my" in resolved["name"].lower():
-                    report["audio"][f"{kind}_warning"] = (
-                        "phantom 'Find My' device opens but delivers silence — "
-                        "set CLAUDEVOICE_INPUT_DEVICE / CLAUDEVOICE_OUTPUT_DEVICE")
-                    report["ok"] = False
             except Exception as exc:
                 report["audio"][f"{kind}_error"] = f"{type(exc).__name__}: {exc}"
                 report["ok"] = False
