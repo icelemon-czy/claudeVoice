@@ -1,0 +1,14 @@
+[project]
+name = "claudevoice-mcpb"
+version = "0.1.0"
+description = "claudeVoice MCP server bundle for Claude Desktop (chat tab)."
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=1.2,<2",
+    # Personal-use bundle: pull the core from the local repo. For a shareable bundle,
+    # vendor the claudevoice package into this folder instead of the path dependency.
+    "claudevoice @ file:///Users/zhiyongchen/Projects/claudeVoice",
+]
+
+[tool.uv]
+package = false

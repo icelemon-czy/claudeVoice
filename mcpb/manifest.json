@@ -1,0 +1,70 @@
+{
+  "manifest_version": "0.4",
+  "name": "claudevoice",
+  "version": "0.1.0",
+  "description": "Voice chat for Claude Desktop via Aliyun Qwen realtime. Speak; Claude works and reports by voice. Approvals stay on the keyboard.",
+  "display_name": "claudeVoice",
+  "author": {
+    "name": "claudeVoice contributors"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--project", "${__dirname}", "python", "${__dirname}/server.py"],
+      "env": {
+        "DASHSCOPE_API_KEY": "${user_config.dashscope_api_key}",
+        "QWEN_ENDPOINT": "${user_config.qwen_endpoint}",
+        "QWEN_REALTIME_MODEL": "${user_config.qwen_model}",
+        "QWEN_VOICE": "${user_config.qwen_voice}",
+        "CLAUDEVOICE_INPUT_DEVICE": "${user_config.input_device}",
+        "CLAUDEVOICE_OUTPUT_DEVICE": "${user_config.output_device}"
+      }
+    }
+  },
+  "user_config": {
+    "dashscope_api_key": {
+      "type": "string",
+      "title": "DashScope API Key",
+      "description": "Aliyun Bailian key (sk-sp- subscription or sk- general). Leave empty to use ~/.config/claudevoice/.env.",
+      "sensitive": true,
+      "required": false
+    },
+    "qwen_endpoint": {
+      "type": "string",
+      "title": "Realtime WebSocket endpoint",
+      "description": "Token Plan: wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime. Empty = use .env.",
+      "required": false
+    },
+    "qwen_model": {
+      "type": "string",
+      "title": "Realtime model",
+      "description": "e.g. qwen-audio-3.0-realtime-plus. Empty = use .env.",
+      "required": false
+    },
+    "qwen_voice": {
+      "type": "string",
+      "title": "Voice",
+      "description": "e.g. longanqian. Empty = use .env.",
+      "required": false
+    },
+    "input_device": {
+      "type": "string",
+      "title": "Input device (mic)",
+      "description": "Device name substring, e.g. AirPods. A closed MacBook lid disables the built-in mic. Empty = system default.",
+      "required": false
+    },
+    "output_device": {
+      "type": "string",
+      "title": "Output device (speaker)",
+      "description": "Device name substring, e.g. AirPods. Empty = system default.",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin"]
+  },
+  "keywords": ["voice", "realtime", "qwen", "aliyun", "speech"]
+}
