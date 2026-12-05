@@ -156,6 +156,15 @@ def test_open_failure_marks_dead():
     sink.close()
 
 
+def test_sink_device_selector_distinct_from_device_lock():
+    # regression: self._device is the device LOCK; the selector must not collide with it
+    sink = audio.PlaybackSink(rate=24000, factory=lambda: FakeStream(),
+                              device="MacBook Pro Speakers")
+    assert sink._device_selector == "MacBook Pro Speakers"
+    assert isinstance(sink._device, type(threading.Lock()))
+    sink.close()
+
+
 # ---------------------------------------------------------------- machine lock
 
 def test_audio_lock_excludes_second_holder(tmp_path):

@@ -79,7 +79,7 @@ class PlaybackSink:
                  device: str | int | None = None) -> None:
         self._rate = rate
         self._factory = factory
-        self._device = device
+        self._device_selector = device       # NOT self._device — that name is the device lock
         self._lock = threading.Lock()          # bookkeeping
         self._device = threading.Lock()        # held across write AND across abort/restart
         self._queue: queue.Queue = queue.Queue()
@@ -89,6 +89,7 @@ class PlaybackSink:
         self._done: set[str] = set()
         self._writing = False
         self._dead = False
+        self.open_error = ""
         self._stream = None
         self._writer = threading.Thread(target=self._run, daemon=True)
         self._writer.start()
@@ -100,13 +101,14 @@ class PlaybackSink:
             return self._factory()
         import sounddevice as sd
         return sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16",
-                                  device=self._device)
+                                  device=self._device_selector)
 
     def _run(self) -> None:
         try:
             self._stream = self._open()
             self._stream.start()
-        except Exception:
+        except Exception as exc:
+            self.open_error = f"{type(exc).__name__}: {exc}"
             self._dead = True
             return
         while True:

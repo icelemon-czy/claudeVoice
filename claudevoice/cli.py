@@ -180,9 +180,10 @@ def cmd_start() -> int:
             return 1
 
         sink = PlaybackSink(rate=config.output_rate(), device=config.output_device() or None)
-        time.sleep(0.1)                              # let the writer thread open the device
+        time.sleep(0.3)                              # let the writer thread open the device
         if sink.dead:
-            print("cannot open the speaker device (run: claudevoice doctor)", file=sys.stderr)
+            print(f"cannot open the speaker device: {sink.open_error} "
+                  "(run: claudevoice doctor)", file=sys.stderr)
             sink.close()
             return 1
 
