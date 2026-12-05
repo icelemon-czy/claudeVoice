@@ -25,14 +25,14 @@ Claude 聊天端的流程：`voice_start` →（你说话）→ `voice_listen` �
 
 ### 方式一：直接注册 MCP 服务器（最简单，个人使用推荐）
 
-编辑 `~/Library/Application Support/Claude/claude_desktop_config.json`，加入：
+编辑 `~/Library/Application Support/Claude/claude_desktop_config.json`，加入（把 `<repo>` 换成你的克隆路径）：
 
 ```json
 {
   "mcpServers": {
     "claudevoice": {
       "command": "uv",
-      "args": ["run", "--project", "/Users/zhiyongchen/Projects/claudeVoice",
+      "args": ["run", "--project", "<repo>/claudeVoice",
                "--extra", "mcp", "python", "-m", "claudevoice.mcp_server"]
     }
   }
@@ -44,11 +44,11 @@ Claude 聊天端的流程：`voice_start` →（你说话）→ `voice_listen` �
 ### 方式二：MCPB 扩展包
 
 ```bash
-npx @anthropic-ai/mcpb pack /Users/zhiyongchen/Projects/claudeVoice/mcpb
+npx @anthropic-ai/mcpb pack <repo>/claudeVoice/mcpb
 # 生成 claudevoice.mcpb → 桌面版 设置 → 扩展 → 安装
 ```
 
-> 本 bundle 的 `pyproject.toml` 用绝对路径依赖本地仓库（个人使用）。要分享给他人，把 `claudevoice` 包源码拷进 `mcpb/` 改为自包含。
+> bundle 的 `pyproject.toml` 从 GitHub 的 `v0.1.0` tag 拉取 `claudevoice` 核心，自包含、可分享。
 
 ## 与 Code 版的区别
 

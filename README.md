@@ -23,7 +23,9 @@ macOS · Claude Code CLI / Claude 桌面版 Code 标签页 · Python ≥3.12 + [
 ## 安装
 
 ```bash
-# 1. 装依赖
+# 1. 克隆并装依赖
+git clone https://github.com/icelemon-czy/claudeVoice
+cd claudeVoice
 uv sync
 
 # 2. 配置凭证（二选一，见下）
@@ -32,14 +34,17 @@ cp .env.example ~/.config/claudevoice/.env
 chmod 600 ~/.config/claudevoice/.env
 # 编辑该文件填入 key —— 不要贴进聊天
 
-# 3. 装插件（仓库原位加载）
-claude plugin marketplace add /Users/zhiyongchen/Projects/claudeVoice
+# 3. 装插件（从 GitHub marketplace）
+claude plugin marketplace add icelemon-czy/claudeVoice
 claude plugin install claudevoice@claudevoice-local
 claude plugin enable claudevoice@claudevoice-local
 
 # 4. 自检
 uv run claudevoice doctor
 ```
+
+> 插件命令通过 `uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.0` 运行守护进程，
+> 装好即用，无需本地仓库路径。开发时也可 `uv run claudevoice start` 直接跑。
 
 ## 配置：两条路线
 
