@@ -33,7 +33,8 @@ _LOADED = False
 
 # Harness-control names the file may not set. The two timing knobs are daemon policy, allowed.
 _REFUSED_PREFIXES = ("CLAUDEVOICE_",)
-_FILE_ALLOWED = ("CLAUDEVOICE_IDLE_MINUTES", "CLAUDEVOICE_ROLLOVER_MINUTES")
+_FILE_ALLOWED = ("CLAUDEVOICE_IDLE_MINUTES", "CLAUDEVOICE_ROLLOVER_MINUTES",
+                 "CLAUDEVOICE_INPUT_DEVICE", "CLAUDEVOICE_OUTPUT_DEVICE")
 
 # Names whose VALUE is a secret. Anything matching is redacted wherever it would be printed.
 _SECRET_MARKERS = ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL")
@@ -110,6 +111,16 @@ def state_root() -> Path:
 
 def input_rate() -> int:
     return int(cfg("QWEN_INPUT_RATE", str(DEFAULT_INPUT_RATE)))
+
+
+def input_device() -> str:
+    """Input device name substring or index; empty = system default. Needed because macOS
+    exposes phantom devices (e.g. AirPods '- Find My') that open but deliver silence."""
+    return cfg("CLAUDEVOICE_INPUT_DEVICE").strip()
+
+
+def output_device() -> str:
+    return cfg("CLAUDEVOICE_OUTPUT_DEVICE").strip()
 
 
 def output_rate() -> int:

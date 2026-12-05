@@ -112,6 +112,20 @@ def cmd_doctor() -> int:
             "input_devices": sum(1 for d in devices if d["max_input_channels"] > 0),
             "output_devices": sum(1 for d in devices if d["max_output_channels"] > 0),
         }
+        for kind, selector in (("input", config.input_device()),
+                               ("output", config.output_device())):
+            try:
+                resolved = sd.query_devices(selector or None, kind=kind)
+                report["audio"][f"{kind}_selected"] = selector or "(system default)"
+                report["audio"][f"{kind}_resolved"] = resolved["name"]
+                if "find my" in resolved["name"].lower():
+                    report["audio"][f"{kind}_warning"] = (
+                        "phantom 'Find My' device opens but delivers silence — "
+                        "set CLAUDEVOICE_INPUT_DEVICE / CLAUDEVOICE_OUTPUT_DEVICE")
+                    report["ok"] = False
+            except Exception as exc:
+                report["audio"][f"{kind}_error"] = f"{type(exc).__name__}: {exc}"
+                report["ok"] = False
         if not report["audio"]["input_devices"] or not report["audio"]["output_devices"]:
             report["ok"] = False
     except Exception as exc:
@@ -165,7 +179,7 @@ def cmd_start() -> int:
             print(f"relay bind failed: {bind_error}", file=sys.stderr)
             return 1
 
-        sink = PlaybackSink(rate=config.output_rate())
+        sink = PlaybackSink(rate=config.output_rate(), device=config.output_device() or None)
         time.sleep(0.1)                              # let the writer thread open the device
         if sink.dead:
             print("cannot open the speaker device (run: claudevoice doctor)", file=sys.stderr)
@@ -183,7 +197,8 @@ def cmd_start() -> int:
             session_factory=session_factory, sink=sink, cwd=os.getcwd(),
             idle_minutes=float(config.cfg("CLAUDEVOICE_IDLE_MINUTES", "10")),
             rollover_minutes=float(config.cfg("CLAUDEVOICE_ROLLOVER_MINUTES", "110")))
-        daemon.capture = Capture(rate=config.input_rate(), on_audio=daemon._on_mic_pcm)
+        daemon.capture = Capture(rate=config.input_rate(), on_audio=daemon._on_mic_pcm,
+                                 device=config.input_device() or None)
         try:
             asyncio.run(daemon.run())
         except KeyboardInterrupt:

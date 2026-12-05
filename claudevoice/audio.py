@@ -38,10 +38,12 @@ class Capture:
     thread-safe (the daemon hands it loop.call_soon_threadsafe)."""
 
     def __init__(self, *, rate: int, on_audio: Callable[[bytes], None],
-                 factory: Callable[[Callable], object] | None = None) -> None:
+                 factory: Callable[[Callable], object] | None = None,
+                 device: str | int | None = None) -> None:
         self._rate = rate
         self._on_audio = on_audio
         self._factory = factory
+        self._device = device
         self._stream = None
 
     def _cb(self, indata, frames, time_info, status) -> None:
@@ -54,7 +56,8 @@ class Capture:
             import sounddevice as sd
             self._stream = sd.RawInputStream(
                 samplerate=self._rate, channels=1, dtype="int16",
-                blocksize=block_frames(self._rate), callback=self._cb)
+                blocksize=block_frames(self._rate), callback=self._cb,
+                device=self._device)
         self._stream.start()
 
     def close(self) -> None:
@@ -72,9 +75,11 @@ class PlaybackSink:
     poisons response ids, drops their queued frames, and aborts+restarts the device only when
     frames of those ids actually rendered."""
 
-    def __init__(self, *, rate: int, factory: Callable[[], object] | None = None) -> None:
+    def __init__(self, *, rate: int, factory: Callable[[], object] | None = None,
+                 device: str | int | None = None) -> None:
         self._rate = rate
         self._factory = factory
+        self._device = device
         self._lock = threading.Lock()          # bookkeeping
         self._device = threading.Lock()        # held across write AND across abort/restart
         self._queue: queue.Queue = queue.Queue()
@@ -94,7 +99,8 @@ class PlaybackSink:
         if self._factory is not None:
             return self._factory()
         import sounddevice as sd
-        return sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16")
+        return sd.RawOutputStream(samplerate=self._rate, channels=1, dtype="int16",
+                                  device=self._device)
 
     def _run(self) -> None:
         try:

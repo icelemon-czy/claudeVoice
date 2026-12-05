@@ -202,6 +202,17 @@ def test_rates_default_and_override(monkeypatch):
     assert config.input_rate() == 48000
 
 
+def test_device_selection(monkeypatch, tmp_path):
+    monkeypatch.delenv("CLAUDEVOICE_INPUT_DEVICE", raising=False)
+    assert config.input_device() == ""
+    monkeypatch.setenv("CLAUDEVOICE_INPUT_DEVICE", "MacBook Pro Microphone")
+    assert config.input_device() == "MacBook Pro Microphone"
+    # device knobs are allowed from the .env file (hardware config, not harness rewiring)
+    monkeypatch.delenv("CLAUDEVOICE_OUTPUT_DEVICE", raising=False)
+    config.load_env_file(_env_file(tmp_path, "CLAUDEVOICE_OUTPUT_DEVICE=DELL U2723QX\n"), force=True)
+    assert config.output_device() == "DELL U2723QX"
+
+
 def test_vad_validation(monkeypatch):
     monkeypatch.delenv("QWEN_VAD", raising=False)
     assert config.vad_type() == "semantic_vad"
