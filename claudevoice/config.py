@@ -127,6 +127,15 @@ def output_rate() -> int:
     return int(cfg("QWEN_OUTPUT_RATE", str(DEFAULT_OUTPUT_RATE)))
 
 
+def speech_rate() -> float:
+    """Voice output speed for the qwen-audio family, 0.5–2.0 (default 1.0)."""
+    try:
+        rate = float(cfg("QWEN_SPEECH_RATE", "1.0"))
+    except ValueError:
+        return 1.0
+    return max(0.5, min(2.0, rate))
+
+
 def vad_type() -> str:
     vad = cfg("QWEN_VAD", DEFAULT_VAD).strip()
     allowed = ("semantic_vad", "semantic_vad_ec", "server_vad",   # omni family

@@ -46,6 +46,7 @@ class SessionConfig:
     vad_threshold: float = 0.5
     vad_silence_ms: int = 800
     legacy_audio_fields: bool = False
+    speech_rate: float = 1.0
 
 
 def family_of(model: str) -> str:
@@ -89,6 +90,7 @@ def session_body(config: SessionConfig) -> dict:
         # input transcription is on by default — this family has no transcription model field.
         body["input_audio_format"] = "pcm"
         body["output_audio_format"] = "pcm"
+        body["speech_rate"] = config.speech_rate   # 0.5–2.0, audio family only
     else:
         body["input_audio_transcription"] = {"model": ASR_MODEL}
         if config.legacy_audio_fields:

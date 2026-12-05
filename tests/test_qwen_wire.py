@@ -161,6 +161,23 @@ def test_session_body_audio_family_smart_turn():
     assert body["input_audio_format"] == "pcm"
 
 
+def test_session_body_speech_rate_audio_only():
+    body = qwen.session_body(_config(model="qwen-audio-3.0-realtime-plus", speech_rate=1.3))
+    assert body["speech_rate"] == 1.3
+    omni = qwen.session_body(_config(model="qwen3.8-omni-flash-realtime", speech_rate=1.3))
+    assert "speech_rate" not in omni          # audio-family-only field
+
+
+def test_speech_rate_config_clamped(monkeypatch):
+    from claudevoice import config
+    monkeypatch.setenv("QWEN_SPEECH_RATE", "5.0")
+    assert config.speech_rate() == 2.0
+    monkeypatch.setenv("QWEN_SPEECH_RATE", "0.1")
+    assert config.speech_rate() == 0.5
+    monkeypatch.setenv("QWEN_SPEECH_RATE", "bogus")
+    assert config.speech_rate() == 1.0
+
+
 # ---------------------------------------------------------------- session verbs
 
 async def _started_session(inbound=None):

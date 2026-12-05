@@ -104,7 +104,8 @@ class VoiceDaemon:
             input_rate=config.input_rate(),
             output_rate=config.output_rate(),
             vad=config.vad_type(),
-            legacy_audio_fields=config.cfg("QWEN_LEGACY_AUDIO_FIELDS") == "1")
+            legacy_audio_fields=config.cfg("QWEN_LEGACY_AUDIO_FIELDS") == "1",
+            speech_rate=config.speech_rate())
 
     def _log(self, message: str) -> None:
         print(config.redact_text(message), flush=True)

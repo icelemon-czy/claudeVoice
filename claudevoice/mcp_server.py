@@ -54,7 +54,8 @@ class VoiceSession:
             model=config.cfg("QWEN_REALTIME_MODEL", config.DEFAULT_MODEL),
             input_rate=config.input_rate(), output_rate=config.output_rate(),
             vad=config.vad_type(),
-            legacy_audio_fields=config.cfg("QWEN_LEGACY_AUDIO_FIELDS") == "1")
+            legacy_audio_fields=config.cfg("QWEN_LEGACY_AUDIO_FIELDS") == "1",
+            speech_rate=config.speech_rate())
 
     def _on_mic(self, pcm: bytes) -> None:
         if self._loop is not None:
