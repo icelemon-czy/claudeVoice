@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claudevoice"
+version = "0.1.0"
+description = "Voice-call your Claude Code session with Aliyun Qwen-Omni-Realtime: you speak, it works, results are read aloud. Approvals stay on the keyboard."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+readme = "README.md"
+keywords = ["voice", "claude-code", "realtime", "qwen", "aliyun", "macos", "full-duplex"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    # The realtime wire is a raw websocket (additional_headers= needs the asyncio client of
+    # websockets >= 14); raw PCM capture/playback goes through PortAudio (wheels bundle it).
+    "websockets>=14,<18",
+    "sounddevice>=0.5.6,<0.6",
+]
+
+[project.scripts]
+claudevoice = "claudevoice.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[tool.setuptools.packages.find]
+include = ["claudevoice*"]
+
+[tool.setuptools.package-data]
+claudevoice = ["prompts/*.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
