@@ -7,6 +7,7 @@ export type CallState = {
   relay: string
   model: string
   voice: string
+  orphaned: boolean
 }
 
 declare module 'claude-code' {

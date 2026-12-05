@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 import type { CallState } from '../types'
 
 const call = atom({ plugin: 'claudevoice', key: 'call' } as const, null as CallState | null, {
-  shape: 'call-2',
+  shape: 'call-3',
 })
 
 const PANE = 'claudevoice-monitor'
@@ -12,13 +12,14 @@ const RELEASE = 'git+https://github.com/icelemon-czy/claudeVoice@v0.1.0'
 const uvx = (...args: string[]) => ['uvx', '--from', RELEASE, 'claudevoice', ...args]
 
 let callActive = false
+let activeDir = ''        // session dir of the running daemon found by the poll
+let currentSid = ''
 
 const EMPTY: CallState = {
   live: false, phase: 'absent', pending: 0, heard: 0, relays: 0, relay: '', model: '', voice: '',
+  orphaned: false,
 }
 
-// Top-level functions: the engine allows `$` to be passed only to a function declared
-// at the top of the file (or imported), never to a closure defined inside register.
 const startCall = async ($: any) => {
   callActive = true
   await update($, call, s => ({ ...(s ?? EMPTY), live: true, phase: 'starting' }))
@@ -54,7 +55,14 @@ const stopCall = async ($: any) => {
   callActive = false
   await update($, call, s => ({ ...(s ?? EMPTY), live: false, phase: 'absent' }))
   try {
-    await $.process.run(uvx('stop'))
+    if (activeDir) {
+      // stop the daemon we actually found (may belong to a previous session)
+      const at = (await $.clock.now()) / 1000
+      await $.fs.write(`${activeDir}/control.json`,
+        JSON.stringify({ command: 'stop', at, reason: 'ui' }))
+    } else {
+      await $.process.run(uvx('stop'))
+    }
   } catch (err) {
     $.ui.toast(`挂断失败: ${String(err)}`)
   }
@@ -68,24 +76,40 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'voice-monitor', description: 'Open the claudeVoice call monitor pane' })
     const home = await $.env.get('HOME')
-    const sid = await $.session.id()
-    const statusPath = `${home}/.local/state/claudevoice/${sid}/status.json`
+    currentSid = await $.session.id()
+    const stateRoot = `${home}/.local/state/claudevoice`
 
     const poll = async () => {
       const now = await $.clock.now()
       let s: CallState = { ...EMPTY }
       let fileLive = false
+      let foundDir = ''
       try {
-        const d = JSON.parse(await $.fs.read(statusPath))
-        const age = now / 1000 - (d.at ?? 0)
-        fileLive = (d.phase === 'running' || d.phase === 'connecting')
-          && !d.ended && age >= -5 && age < 30
-        s = {
-          live: fileLive, phase: d.phase, pending: d.pending ?? 0,
-          heard: d.heard_count ?? 0, relays: d.relay_count ?? 0,
-          relay: d.relay ?? '', model: d.model ?? '', voice: d.voice ?? '',
+        // Scan across sessions: a daemon outlives a Claude restart, but the new session
+        // has a new id — find the running call wherever its status lives.
+        const entries = await $.fs.list(stateRoot)
+        for (const ent of entries) {
+          if (ent.kind !== 'dir') continue
+          try {
+            const d = JSON.parse(await $.fs.read(`${stateRoot}/${ent.name}/status.json`))
+            const age = now / 1000 - (d.at ?? 0)
+            const live = (d.phase === 'running' || d.phase === 'connecting')
+              && !d.ended && age >= -5 && age < 30
+            if (live) {
+              s = {
+                live: true, phase: d.phase, pending: d.pending ?? 0,
+                heard: d.heard_count ?? 0, relays: d.relay_count ?? 0,
+                relay: d.relay ?? '', model: d.model ?? '', voice: d.voice ?? '',
+                orphaned: ent.name !== currentSid,
+              }
+              foundDir = `${stateRoot}/${ent.name}`
+              fileLive = true
+              break
+            }
+          } catch { /* no status in this dir */ }
         }
-      } catch { /* absent */ }
+      } catch { /* state root absent */ }
+      activeDir = foundDir
       const live = callActive || fileLive
       s.live = live
       s.phase = !live ? 'absent' : (fileLive ? s.phase : 'starting')
@@ -113,6 +137,7 @@ export const register: Register = on => {
         <Text dimColor>音色: {s.voice || '—'}</Text>
         <Text dimColor>relay: {s.relay || '—'}</Text>
         <Text>已听 {s.heard} 句  ·  派活 {s.relays} 次  ·  待办 {s.pending}</Text>
+        {s.orphaned && <Text color="yellow">⚠ 旧会话的通话，relay 可能已断——建议挂断后重开</Text>}
         {s.live
           ? <Button key="pane-hangup" label="⏹ 挂断" onPress={() => stopCall($)} />
           : <Button key="pane-call" label="🎙 开始通话" onPress={() => startCall($)} />}
@@ -131,6 +156,7 @@ export const register: Register = on => {
         <Box>
           <Text color="green" bold>{starting ? '◐ 接通中' : '● 通话中'}</Text>
           {!starting && <Text dimColor>  ·  待办 {state.pending}</Text>}
+          {state.orphaned && <Text color="yellow">  ⚠旧会话</Text>}
           <Text dimColor>  </Text>
           <Button key="hangup" label="⏹ 挂断" onPress={() => stopCall($)} />
           {monitor}
