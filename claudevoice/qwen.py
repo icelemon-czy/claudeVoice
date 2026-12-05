@@ -39,12 +39,24 @@ class SessionConfig:
     instructions: str
     voice: str
     tools: list[dict]
+    model: str = ""
     input_rate: int = 16000
     output_rate: int = 24000
     vad: str = "semantic_vad"
     vad_threshold: float = 0.5
     vad_silence_ms: int = 800
     legacy_audio_fields: bool = False
+
+
+def family_of(model: str) -> str:
+    """Two model families share the realtime wire but differ in session fields:
+    - omni (qwen3.x-omni-*-realtime): nested audio.*.format, transcription model required,
+      semantic_vad / semantic_vad_ec;
+    - audio (qwen-audio-*-realtime, incl. the Token Plan endpoint): flat
+      input_audio_format/output_audio_format = "pcm" (16k in / 24k out fixed),
+      transcription on by default (no model field), server_vad / smart_turn / smart_turn_v2.
+    """
+    return "audio" if model.startswith("qwen-audio") else "omni"
 
 
 def parse_arguments(blob: Any) -> dict | None:
@@ -70,17 +82,23 @@ def session_body(config: SessionConfig) -> dict:
             "threshold": config.vad_threshold,
             "silence_duration_ms": config.vad_silence_ms,
         },
-        "input_audio_transcription": {"model": ASR_MODEL},
         "tools": config.tools,
     }
-    if config.legacy_audio_fields:
-        body["input_audio_format"] = "pcm16"
-        body["output_audio_format"] = "pcm16"
+    if family_of(config.model) == "audio":
+        # qwen-audio realtime: flat "pcm" fields (16k in / 24k out are the fixed defaults);
+        # input transcription is on by default — this family has no transcription model field.
+        body["input_audio_format"] = "pcm"
+        body["output_audio_format"] = "pcm"
     else:
-        body["audio"] = {
-            "input": {"format": {"type": "pcm", "sample_rate": config.input_rate}},
-            "output": {"format": {"type": "pcm", "sample_rate": config.output_rate}},
-        }
+        body["input_audio_transcription"] = {"model": ASR_MODEL}
+        if config.legacy_audio_fields:
+            body["input_audio_format"] = "pcm16"
+            body["output_audio_format"] = "pcm16"
+        else:
+            body["audio"] = {
+                "input": {"format": {"type": "pcm", "sample_rate": config.input_rate}},
+                "output": {"format": {"type": "pcm", "sample_rate": config.output_rate}},
+            }
     return body
 
 

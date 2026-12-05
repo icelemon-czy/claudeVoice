@@ -104,7 +104,8 @@ async def test_greeting_and_dispatch_ack_result(tmp_path):
     daemon, sockets, streams = _harness(tmp_path, poster=poster)
     task = await _start(daemon, sockets)
     sock = sockets[0]
-    assert any("[语音] 已就绪" in json.dumps(i, ensure_ascii=False) for i in _items(sock))
+    greeting = [i for i in _items(sock) if "[语音] 已就绪" in json.dumps(i, ensure_ascii=False)]
+    assert greeting and greeting[0]["role"] == "user"   # Token Plan endpoint: create needs a user message
     assert len(_creates(sock)) == 1                  # greeting create
     assert streams[0].written                        # connect cue played
 
@@ -122,7 +123,7 @@ async def test_greeting_and_dispatch_ack_result(tmp_path):
     with open(daemon.state_dir / "inbox.jsonl", "a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
     assert await _wait(lambda: daemon.status.data["pending"] == 0)
-    injected = [i for i in _items(sock) if i.get("role") == "system"]
+    injected = [i for i in _items(sock) if i.get("role") == "user"]
     assert any(tag in json.dumps(i, ensure_ascii=False) and "修好了" in json.dumps(i, ensure_ascii=False)
                for i in injected)
     assert len(_creates(sock)) == 3                  # result create (spoken)

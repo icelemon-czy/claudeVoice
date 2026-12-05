@@ -135,6 +135,32 @@ def test_session_body_vad_ec():
                                       "silence_duration_ms": 600}
 
 
+def test_family_of():
+    assert qwen.family_of("qwen-audio-3.0-realtime-plus") == "audio"
+    assert qwen.family_of("qwen-audio-3.1-realtime-flash") == "audio"
+    assert qwen.family_of("qwen3.8-omni-flash-realtime") == "omni"
+    assert qwen.family_of("") == "omni"
+
+
+def test_session_body_audio_family():
+    body = qwen.session_body(_config(model="qwen-audio-3.0-realtime-plus",
+                                     vad="server_vad", voice="longanqian"))
+    assert body["input_audio_format"] == "pcm"
+    assert body["output_audio_format"] == "pcm"
+    assert "audio" not in body                       # no nested omni fields
+    assert "input_audio_transcription" not in body   # transcription on by default, no model field
+    assert body["voice"] == "longanqian"
+    assert body["tools"] == [RELAY_TOOL]             # nested tools shape unchanged
+    assert body["turn_detection"]["type"] == "server_vad"
+    assert not set(_keys_deep(body)) & {"tool_choice", "parallel_tool_calls", "enable_search"}
+
+
+def test_session_body_audio_family_smart_turn():
+    body = qwen.session_body(_config(model="qwen-audio-3.1-realtime-plus", vad="smart_turn_v2"))
+    assert body["turn_detection"]["type"] == "smart_turn_v2"
+    assert body["input_audio_format"] == "pcm"
+
+
 # ---------------------------------------------------------------- session verbs
 
 async def _started_session(inbound=None):

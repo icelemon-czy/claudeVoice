@@ -100,6 +100,7 @@ class VoiceDaemon:
             instructions=prompts.PERSONA,
             voice=config.cfg("QWEN_VOICE", config.DEFAULT_VOICE),
             tools=prompts.RELAY_TOOLS,
+            model=config.cfg("QWEN_REALTIME_MODEL", config.DEFAULT_MODEL),
             input_rate=config.input_rate(),
             output_rate=config.output_rate(),
             vad=config.vad_type(),
@@ -149,7 +150,7 @@ class VoiceDaemon:
         text = ("[语音] 连接刚刷新，后台会话没变。刚才的对话:\n" + "\n".join(lines)
                 + "\n还在跑的请求: " + pending_texts
                 + "。结果会以[后台]回来，别复述，接着聊。")
-        await self._session.add_item({"type": "message", "role": "system",
+        await self._session.add_item({"type": "message", "role": "user",
                                       "content": [{"type": "input_text", "text": text}]})
 
     async def _reconnect(self) -> bool:
@@ -267,7 +268,7 @@ class VoiceDaemon:
             label = ""
         self._conv_log.append(("backend", text))
         await self._session.add_item(
-            {"type": "message", "role": "system",
+            {"type": "message", "role": "user",
              "content": [{"type": "input_text", "text": f"[后台] {label}{text}"}]})
         if speak:
             await self._request_create()
@@ -424,8 +425,11 @@ class VoiceDaemon:
                 self._stop_reason = self._stop_reason or "provider_unreachable"
             else:
                 self.sink.play(CUE_START_RID, "cue", cue_pcm(config.output_rate(), rising=True))
+                # Injected items use role:user with [语音]/[后台] prefixes: the Token Plan
+                # endpoint refuses response.create until a user message exists (measured),
+                # and the persona treats prefixed messages as system/backend, not operator.
                 await self._session.add_item(
-                    {"type": "message", "role": "system",
+                    {"type": "message", "role": "user",
                      "content": [{"type": "input_text", "text": "[语音] 已就绪"}]})
                 await self._request_create()
                 self.status.publish(phase="running", relay="live")
@@ -487,7 +491,7 @@ class VoiceDaemon:
         if self._session is not None and self._session_open:
             try:
                 await self._session.add_item(
-                    {"type": "message", "role": "system",
+                    {"type": "message", "role": "user",
                      "content": [{"type": "input_text", "text": f"[语音] 要关了:{reason}"}]})
                 await self._session.create_response()
                 deadline = time.monotonic() + self._farewell_bound_s

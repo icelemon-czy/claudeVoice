@@ -118,8 +118,10 @@ def output_rate() -> int:
 
 def vad_type() -> str:
     vad = cfg("QWEN_VAD", DEFAULT_VAD).strip()
-    if vad not in ("semantic_vad", "semantic_vad_ec", "server_vad"):
-        raise ConfigError(f"QWEN_VAD must be semantic_vad, semantic_vad_ec or server_vad (got {vad!r})")
+    allowed = ("semantic_vad", "semantic_vad_ec", "server_vad",   # omni family
+               "smart_turn", "smart_turn_v2")                     # audio family
+    if vad not in allowed:
+        raise ConfigError(f"QWEN_VAD must be one of {', '.join(allowed)} (got {vad!r})")
     return vad
 
 
