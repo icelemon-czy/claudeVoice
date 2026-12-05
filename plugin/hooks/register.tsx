@@ -16,7 +16,11 @@ export const register: Register = on => {
     const poll = async () => {
       try {
         const d = JSON.parse(await $.fs.read(statusPath))
-        const live = (d.phase === 'running' || d.phase === 'connecting') && !d.ended
+        // A live call refreshes its heartbeat every 10s; a killed daemon leaves a stale
+        // 'running' record. Require a fresh heartbeat (age < 30s) so a dead call reads idle.
+        const age = (await $.clock.now()) / 1000 - (d.at ?? 0)
+        const live = (d.phase === 'running' || d.phase === 'connecting')
+          && !d.ended && age >= -5 && age < 30
         await update($, call, () => ({ live, phase: d.phase, pending: d.pending ?? 0 }))
       } catch {
         await update($, call, () => ({ live: false, phase: 'absent', pending: 0 }))
