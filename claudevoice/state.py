@@ -4,7 +4,8 @@ Layout: `<state_root>/<session_id>/` (0700) holding
 - `status.json`  — the daemon's heartbeat record. Counts only: NO text previews, NO socket
   path, NO token. Atomic mkstemp+replace so a reader never sees a half-written file.
 - `control.json` — `{"command":"stop","at":...}` written atomically by the CLI / SessionEnd
-  hook; the daemon polls and de-duplicates by `at`. Content present AT STARTUP is history.
+  hook; the daemon polls and de-duplicates by `at`. Content present AT STARTUP is history,
+  unless it was written after this call was asked for (`control_cutoff`).
 - `inbox.jsonl`  — one JSON line per finished Claude turn, appended by the Stop hook; the
   daemon reads by byte offset, buffering a partial trailing line.
 - `instance.lock`— flock, one daemon per session (locking lives in daemon.py).
@@ -92,11 +93,17 @@ class Status:
 class ControlReader:
     """Polls control.json; a command is new when its `at` differs from the last seen one.
     Content present at construction is adopted as history — a stale stop must not tear down
-    a fresh daemon (the reference's measured bug)."""
+    a fresh daemon (the reference's measured bug).
 
-    def __init__(self, path: str | Path) -> None:
+    `since` names the moment this call was asked for. A record written at or after it was
+    aimed at THIS call — the operator hung up while it was still coming up — so the first
+    poll delivers it instead of swallowing it."""
+
+    def __init__(self, path: str | Path, *, since: float | None = None) -> None:
         self.path = Path(path)
         self._seen_at = self._read_at()
+        if since is not None and self._seen_at is not None and self._seen_at >= since:
+            self._seen_at = None
 
     def _read(self) -> dict | None:
         try:
@@ -118,6 +125,24 @@ class ControlReader:
             return None
         self._seen_at = at
         return record
+
+
+def control_cutoff(directory: str | Path, started_at: float | None) -> float:
+    """When this call's own control records begin: pass it to `ControlReader(since=...)`.
+
+    A stop older than the cutoff was left by an earlier call (history); one written at or
+    after it was meant for this call. `started_at` is when the call was asked for — the
+    spawner stamps it, because a stop can arrive while the package is still resolving and
+    the daemon does not exist yet. The cutoff never goes before the previous call's last
+    heartbeat or end: those records belong to that call."""
+    floor = time.time() if started_at is None else started_at
+    try:
+        previous = json.loads((Path(directory) / "status.json").read_text(encoding="utf-8"))
+        ended = previous.get("ended") or {}
+        last = max(float(previous.get("at") or 0.0), float(ended.get("ended_at") or 0.0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        last = 0.0
+    return max(floor, last)
 
 
 class InboxReader:

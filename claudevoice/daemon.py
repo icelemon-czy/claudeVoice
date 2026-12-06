@@ -18,11 +18,14 @@ from __future__ import annotations
 import asyncio
 import collections
 import json
+import signal
+import sys
 import time
 
 from claudevoice import config, prompts, qwen, strategy
 from claudevoice.audio import CUE_START_RID, CUE_STOP_RID, PlaybackSink, cue_pcm
-from claudevoice.state import ControlReader, InboxReader, Status, atomic_write, private_dir
+from claudevoice.state import (ControlReader, InboxReader, Status, atomic_write, control_cutoff,
+                               private_dir)
 
 RECONNECT_BACKOFF_S = (1.0, 2.0, 4.0)
 BARREN_LEG_S = 30.0
@@ -39,7 +42,7 @@ class VoiceDaemon:
                  idle_minutes: float = 10.0, rollover_minutes: float = 110.0,
                  heartbeat_s: float = 10.0, poll_s: float = 0.5,
                  reconnect_backoff=RECONNECT_BACKOFF_S, farewell_bound_s=FAREWELL_BOUND_S,
-                 leg_open_bound_s=LEG_OPEN_BOUND_S) -> None:
+                 leg_open_bound_s=LEG_OPEN_BOUND_S, started_at: float | None = None) -> None:
         self.session_id = session_id
         self.state_dir = private_dir(state_dir)
         self.backend = backend
@@ -89,7 +92,10 @@ class VoiceDaemon:
         self._shutting_down = False
         self._loop: asyncio.AbstractEventLoop | None = None
 
-        self._control = ControlReader(self.state_dir / "control.json")
+        # A stop written after this call was asked for is ours even if it is already on
+        # disk: the operator can hang up while the call is still coming up.
+        self._control = ControlReader(self.state_dir / "control.json",
+                                      since=control_cutoff(self.state_dir, started_at))
         self._inbox = InboxReader(self.state_dir / "inbox.jsonl")
         (self.state_dir / "inbox.jsonl").write_bytes(b"")   # the daemon owns this file
 
@@ -414,15 +420,34 @@ class VoiceDaemon:
     async def run(self) -> str:
         """Run the call to its end. Returns the end reason."""
         self._loop = asyncio.get_running_loop()
+        # SIGTERM/SIGINT end the call the same way a control stop does: farewell, cue,
+        # status written. Without this a kill left the record saying "running" for ever.
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            try:
+                self._loop.add_signal_handler(sig, self.request_stop, "signal")
+            except (NotImplementedError, RuntimeError):
+                pass                        # not the main thread / unsupported platform
         self.status.publish(phase="connecting")
-        if self.capture is not None:
-            self.capture.start()
+        pending = self._control.poll()      # hung up while coming up? then open nothing
+        if pending and pending.get("command") == "stop":
+            self.request_stop(str(pending.get("reason") or "control"))
+        if self.capture is not None and not self._stop_reason:
+            try:
+                self.capture.start()
+            except Exception as exc:
+                # No mic (lid closed, permission refused): say so and end, instead of a
+                # traceback out of run() after the paid leg would have been opened.
+                print(f"cannot open the microphone: {exc} (run: claudevoice doctor)",
+                      file=sys.stderr, flush=True)
+                self.request_stop("mic_unavailable")
         for name, coro in (("mic", self._mic_loop()), ("poll", self._poll_loop()),
                            ("heartbeat", self._heartbeat_loop()), ("idle", self._idle_loop()),
                            ("rollover", self._rollover_loop())):
             self._tasks.append(asyncio.create_task(coro, name=name))
         try:
-            if not await self._open_leg(recap=False):
+            if self._stop_reason:
+                pass
+            elif not await self._open_leg(recap=False):
                 self._stop_reason = self._stop_reason or "provider_unreachable"
             else:
                 self.sink.play(CUE_START_RID, "cue", cue_pcm(config.output_rate(), rising=True))

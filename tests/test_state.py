@@ -74,6 +74,31 @@ def test_control_reader_missing_file(tmp_path):
     assert reader.poll() is None
 
 
+def test_control_reader_since_delivers_a_stop_issued_after_the_call_was_asked_for(tmp_path):
+    path = tmp_path / "control.json"
+    state.atomic_write(path, json.dumps({"command": "stop", "at": 200.0}))
+    reader = state.ControlReader(path, since=150.0)   # written after we were asked for
+    assert reader.poll()["at"] == 200.0
+    assert reader.poll() is None                      # delivered once
+
+
+def test_control_reader_since_keeps_older_content_as_history(tmp_path):
+    path = tmp_path / "control.json"
+    state.atomic_write(path, json.dumps({"command": "stop", "at": 100.0}))
+    reader = state.ControlReader(path, since=150.0)
+    assert reader.poll() is None
+
+
+def test_control_cutoff_never_goes_before_the_previous_call(tmp_path):
+    state.atomic_write(tmp_path / "status.json",
+                       json.dumps({"at": 500.0, "ended": {"ended_at": 520.0}}))
+    assert state.control_cutoff(tmp_path, 100.0) == 520.0   # a stop at 510 was that call's
+    assert state.control_cutoff(tmp_path, 600.0) == 600.0
+    assert state.control_cutoff(tmp_path / "absent", 600.0) == 600.0
+    state.atomic_write(tmp_path / "status.json", "not json")
+    assert state.control_cutoff(tmp_path, 600.0) == 600.0
+
+
 def test_inbox_reader_offset_and_partial_line(tmp_path):
     path = tmp_path / "inbox.jsonl"
     reader = state.InboxReader(path)

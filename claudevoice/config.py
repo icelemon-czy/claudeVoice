@@ -114,12 +114,15 @@ def input_rate() -> int:
 
 
 def input_device() -> str:
-    """Input device name substring or index; empty = system default. Needed because macOS
-    exposes phantom devices (e.g. AirPods '- Find My') that open but deliver silence."""
+    """Input device name substring or index; empty = the Mac's current default input, which
+    the call also follows when it changes mid-call. Pin a name only to override the default
+    (macOS also lists phantom devices, e.g. AirPods '- Find My', that open but deliver
+    silence)."""
     return cfg("CLAUDEVOICE_INPUT_DEVICE").strip()
 
 
 def output_device() -> str:
+    """Output device name substring or index; empty = the Mac's current default output."""
     return cfg("CLAUDEVOICE_OUTPUT_DEVICE").strip()
 
 

@@ -67,13 +67,13 @@ QWEN_VOICE=Tina
 QWEN_VAD=semantic_vad
 ```
 
-## ⚠️ 麦克风：合盖陷阱
+## 🎧 音频设备：跟随 Mac 当前配置
 
-**MacBook 合盖时内置麦克风被硬件禁用**（所有 App 收到静音，与权限无关）。合盖外接显示器使用时：
-- 用 **AirPods / 外接麦克风**：`CLAUDEVOICE_INPUT_DEVICE=AirPods`（子串匹配设备名）
-- 或开盖
+通话不绑定设备：用 Mac 此刻的输入/输出——**连着 AirPods 就是 AirPods，没连就是内置麦克风/扬声器**；通话中系统默认设备变了（AirPods 连上/断开、合盖），也会自动切过去。
 
-`claudevoice doctor` 会列出解析到的输入/输出设备。设备名带 "Find My" 后缀也可能就是真实已连接的 AirPods。
+- 想固定某个设备：`CLAUDEVOICE_INPUT_DEVICE=AirPods`（子串匹配设备名）。固定了却没连接，通话不会开始，并说明是哪个设备。
+- **MacBook 合盖时内置麦克风被硬件禁用**（所有 App 收到静音，与权限无关）。合盖外接显示器时：连上 AirPods / 外接麦克风，或开盖。
+- `claudevoice doctor` 会列出解析到的输入/输出设备。
 
 ## 使用
 

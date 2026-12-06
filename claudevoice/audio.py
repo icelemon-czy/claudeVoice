@@ -9,6 +9,11 @@ The sink's two non-obvious requirements, both measured lessons from the referenc
   locks: `_lock` for bookkeeping, `_device` held across the blocking write and across
   abort/restart. No thread ever holds both at once ⇒ no deadlock.
 
+Devices follow the Mac. With nothing pinned (device=None) PortAudio opens the system's
+current default — AirPods when they are connected, the built-in mic and speakers otherwise
+— and a watcher reopens the stream when that default changes during the call. A pinned
+device name stays pinned and is never followed.
+
 Adapted from bettercallgpt (MIT License, StoryArcade) — voice/audio/io.py, voice/audio/cue.py.
 """
 from __future__ import annotations
@@ -18,6 +23,7 @@ import math
 import os
 import queue
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,11 +32,50 @@ from typing import Callable
 BYTES_PER_FRAME = 2          # pcm16 mono
 CUE_START_RID = "cue:start"
 CUE_STOP_RID = "cue:stop"
+FOLLOW_S = 1.0               # how often a call on the system default looks for a change
 
 
 def block_frames(rate: int) -> int:
     """20 ms at the given rate — a block size, not a duration knob."""
     return rate // 50
+
+
+def system_default(kind: str) -> str:
+    """Name of the device the Mac uses by default for "input" or "output" right now; "" when
+    it cannot be read (no backend, no default). PortAudio resolves device=None to this."""
+    try:
+        import sounddevice as sd
+        index = int(sd.default.device[0 if kind == "input" else 1])
+        if index < 0:
+            return ""
+        return str(sd.query_devices(index)["name"])
+    except Exception:
+        return ""
+
+
+def note(text: str) -> None:
+    """One line on stderr saying where the audio is. The call keeps going; this is for the
+    record of what a call ran on and when it moved."""
+    print(f"[audio] {text}", file=sys.stderr, flush=True)
+
+
+def _close_stream(stream) -> None:
+    if stream is None:
+        return
+    try:
+        stream.stop()
+        stream.close()
+    except Exception:
+        pass
+
+
+def _start(stream):
+    try:
+        stream.start()
+    except Exception:
+        _close_stream(stream)           # never leave a half-opened device behind
+        raise
+    return stream
 
 
 class Capture:
@@ -39,47 +84,90 @@ class Capture:
 
     def __init__(self, *, rate: int, on_audio: Callable[[bytes], None],
                  factory: Callable[[Callable], object] | None = None,
-                 device: str | int | None = None) -> None:
+                 device: str | int | None = None, follow_s: float = FOLLOW_S) -> None:
         self._rate = rate
         self._on_audio = on_audio
         self._factory = factory
         self._device = device
+        # Following is for the system default only: a pinned device stays pinned.
+        self._follow_s = follow_s if (device is None and factory is None) else 0.0
         self._stream = None
+        self._lock = threading.Lock()          # guards opening and closing the stream
+        self._closing = threading.Event()
+        self._watcher: threading.Thread | None = None
+        self._opened_on = ""                   # the default input the live stream was opened for
 
     def _cb(self, indata, frames, time_info, status) -> None:
         self._on_audio(bytes(indata))
 
-    def start(self) -> None:
-        if self._factory is not None:
-            self._stream = self._factory(self._cb)
-        else:
-            import sounddevice as sd
-            self._stream = sd.RawInputStream(
-                samplerate=self._rate, channels=1, dtype="int16",
-                blocksize=block_frames(self._rate), callback=self._cb,
-                device=self._device)
-        self._stream.start()
+    def _open(self):
+        import sounddevice as sd
+        return sd.RawInputStream(
+            samplerate=self._rate, channels=1, dtype="int16",
+            blocksize=block_frames(self._rate), callback=self._cb,
+            device=self._device)
 
-    def close(self) -> None:
-        if self._stream is not None:
+    def start(self) -> None:
+        with self._lock:
+            if self._factory is not None:
+                self._stream = _start(self._factory(self._cb))
+                return
+            default = system_default("input")   # BEFORE opening: a change during the open is
+            self._stream = _start(self._open())  # seen by the next look and reopened then
+            self._opened_on = default
+        if self._follow_s > 0:
+            note(f"麦克风: {default or '系统默认'}")
+            self._watcher = threading.Thread(target=self._watch, name="mic-follow", daemon=True)
+            self._watcher.start()
+
+    def _watch(self) -> None:
+        while not self._closing.wait(self._follow_s):
             try:
-                self._stream.stop()
-                self._stream.close()
+                self._reopen()
             except Exception:
                 pass
+
+    def _reopen(self) -> None:
+        with self._lock:
+            if self._closing.is_set():
+                return
+            if self._stream is not None and system_default("input") == self._opened_on:
+                return                      # already on the Mac's current default
+            old, self._stream = self._stream, None
+            _close_stream(old)
+            try:
+                default = system_default("input")
+                stream = _start(self._open())
+            except Exception:
+                return                      # the Mac is mid-switch; the next look tries again
+            self._stream = stream
+            self._opened_on = default
+            note(f"麦克风已切到 {default or '系统默认'}")
+
+    def close(self) -> None:
+        self._closing.set()
+        if self._watcher is not None:
+            self._watcher.join(2.0)
+            self._watcher = None
+        with self._lock:
+            _close_stream(self._stream)
             self._stream = None
 
 
 class PlaybackSink:
     """Queue + one writer thread doing blocking writes. play() is thread-safe; cancel_many()
     poisons response ids, drops their queued frames, and aborts+restarts the device only when
-    frames of those ids actually rendered."""
+    frames of those ids actually rendered.
+
+    With no device pinned the sink follows the Mac: when the system default output changes,
+    or the device in use goes away under a write, the stream is reopened on the new default."""
 
     def __init__(self, *, rate: int, factory: Callable[[], object] | None = None,
-                 device: str | int | None = None) -> None:
+                 device: str | int | None = None, follow_s: float = FOLLOW_S) -> None:
         self._rate = rate
         self._factory = factory
         self._device_selector = device       # NOT self._device — that name is the device lock
+        self._follow_s = follow_s if (device is None and factory is None) else 0.0
         self._lock = threading.Lock()          # bookkeeping
         self._device = threading.Lock()        # held across write AND across abort/restart
         self._queue: queue.Queue = queue.Queue()
@@ -91,6 +179,9 @@ class PlaybackSink:
         self._dead = False
         self.open_error = ""
         self._stream = None
+        self._opened_on = ""                   # the default output the live stream was opened for
+        self._closed = threading.Event()
+        self._watcher: threading.Thread | None = None
         self._writer = threading.Thread(target=self._run, daemon=True)
         self._writer.start()
 
@@ -105,19 +196,27 @@ class PlaybackSink:
 
     def _run(self) -> None:
         try:
-            self._stream = self._open()
-            self._stream.start()
+            default = system_default("output") if self._follow_s > 0 else ""
+            self._stream = _start(self._open())
+            self._opened_on = default
         except Exception as exc:
             self.open_error = f"{type(exc).__name__}: {exc}"
-            self._dead = True
+            with self._lock:
+                self._dead = True
             return
+        if self._follow_s > 0:
+            # Only now: a sink whose first open failed has no writer left to feed.
+            note(f"扬声器: {default or '系统默认'}")
+            self._watcher = threading.Thread(target=self._watch, name="speaker-follow",
+                                             daemon=True)
+            self._watcher.start()
         while True:
             item = self._queue.get()
             if item is None:
                 break
             rid, _iid, pcm = item
             with self._lock:
-                if rid in self._poisoned:
+                if rid in self._poisoned or self._stream is None:
                     self._pending[rid] = self._pending.get(rid, 0) - 1
                     continue
                 self._writing = True
@@ -135,9 +234,45 @@ class PlaybackSink:
                 with self._lock:
                     self._pending[rid] = self._pending.get(rid, 0) - 1
                     self._dead = True
+                if self._follow_s > 0:
+                    # The device went away under the write. Follow the Mac to the new default
+                    # at once; if it is still switching, the watcher tries again.
+                    self._recover()
             finally:
                 with self._lock:
                     self._writing = False
+
+    def _recover(self) -> None:
+        """Reopen on the device the Mac uses now — but only if this stream is not already on
+        it. The device lock is taken here, so a write in flight finishes first, and whoever
+        lost the race finds nothing to do."""
+        with self._device:
+            if self._closed.is_set():
+                return
+            if (self._stream is not None and not self.dead
+                    and system_default("output") == self._opened_on):
+                return
+            old, self._stream = self._stream, None
+            _close_stream(old)
+            try:
+                default = system_default("output")     # BEFORE opening
+                stream = _start(self._open())
+            except Exception as exc:
+                self.open_error = f"{type(exc).__name__}: {exc}"
+                return                      # still switching: the watcher tries again
+            self._stream = stream
+            self._opened_on = default
+            self.open_error = ""
+            with self._lock:
+                self._dead = False
+            note(f"扬声器已切到 {default or '系统默认'}")
+
+    def _watch(self) -> None:
+        while not self._closed.wait(self._follow_s):
+            try:
+                self._recover()
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------ public
 
@@ -180,10 +315,10 @@ class PlaybackSink:
                 self._stream.start()                 # MANDATORY: abort leaves it inactive
             except Exception:
                 try:
-                    self._stream = self._open()
-                    self._stream.start()
+                    self._stream = _start(self._open())
                 except Exception:
-                    self._dead = True
+                    with self._lock:
+                        self._dead = True             # the watcher reopens it when following
 
     def note_response_done(self, rid: str) -> None:
         with self._lock:
@@ -208,16 +343,15 @@ class PlaybackSink:
             return self._dead
 
     def close(self, *, join_s: float = 5.0) -> None:
+        self._closed.set()
         self._queue.put(None)
         self._writer.join(join_s)
+        if self._watcher is not None:
+            self._watcher.join(2.0)
+            self._watcher = None
         with self._device:
-            if self._stream is not None:
-                try:
-                    self._stream.stop()
-                    self._stream.close()
-                except Exception:
-                    pass
-                self._stream = None
+            old, self._stream = self._stream, None
+            _close_stream(old)
 
 
 class AudioLock:

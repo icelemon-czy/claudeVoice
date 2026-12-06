@@ -5,6 +5,8 @@ guard, idle, control stop, and the shutdown sequence.
 import asyncio
 import base64
 import json
+import os
+import signal
 import time
 
 import pytest
@@ -24,7 +26,7 @@ async def _wait(predicate, timeout=3.0):
     return False
 
 
-def _harness(tmp_path, *, poster=None, idle_minutes=0.0, rollover_minutes=0.0):
+def _harness(tmp_path, *, poster=None, idle_minutes=0.0, rollover_minutes=0.0, started_at=None):
     sockets: list[LiveFakeSocket] = []
     streams: list[FakeStream] = []
 
@@ -49,7 +51,7 @@ def _harness(tmp_path, *, poster=None, idle_minutes=0.0, rollover_minutes=0.0):
         session_factory=factory, sink=sink, capture=None, cwd="/w",
         idle_minutes=idle_minutes, rollover_minutes=rollover_minutes,
         heartbeat_s=3600.0, poll_s=0.02, reconnect_backoff=(0.01, 0.01, 0.01),
-        farewell_bound_s=0.2, leg_open_bound_s=2.0)
+        farewell_bound_s=0.2, leg_open_bound_s=2.0, started_at=started_at)
     return daemon, sockets, streams
 
 
@@ -309,6 +311,56 @@ async def test_control_stop_via_file(tmp_path):
                        json.dumps({"command": "stop", "at": time.time(), "reason": "cli"}))
     result = await asyncio.wait_for(task, 5.0)
     assert result == "cli"
+
+
+async def test_stop_issued_while_starting_is_honoured(tmp_path):
+    # the operator hung up after the call was asked for but before the daemon existed
+    directory = state.private_dir(tmp_path / "sid-test")
+    state.atomic_write(directory / "control.json",
+                       json.dumps({"command": "stop", "at": time.time(), "reason": "ui"}))
+    daemon, sockets, _ = _harness(tmp_path, started_at=time.time() - 1.0)
+    result = await asyncio.wait_for(daemon.run(), 5.0)
+    assert result == "ui"
+    assert sockets == []                               # never opened the paid leg
+    assert daemon.status.data["phase"] == "ended"
+
+
+async def test_stale_stop_does_not_tear_down_a_new_call(tmp_path):
+    directory = state.private_dir(tmp_path / "sid-test")
+    state.atomic_write(directory / "control.json",
+                       json.dumps({"command": "stop", "at": time.time() - 3600}))
+    daemon, sockets, _ = _harness(tmp_path, started_at=time.time())
+    task = await _start(daemon, sockets)
+    assert daemon.status.data["phase"] == "running"
+    await _finish(daemon, task)
+
+
+async def test_sigterm_ends_the_call_gracefully(tmp_path):
+    daemon, sockets, streams = _harness(tmp_path)
+    task = await _start(daemon, sockets)
+    os.kill(os.getpid(), signal.SIGTERM)
+    result = await asyncio.wait_for(task, 5.0)
+    assert result == "signal"
+    assert daemon.status.data["phase"] == "ended"
+    assert streams[0].closed
+
+
+async def test_mic_that_will_not_open_ends_the_call_before_the_paid_leg(tmp_path, capsys):
+    daemon, sockets, _ = _harness(tmp_path)
+
+    class NoMic:
+        def start(self):
+            raise RuntimeError("no input device")
+
+        def close(self):
+            pass
+
+    daemon.capture = NoMic()
+    result = await asyncio.wait_for(daemon.run(), 5.0)
+    assert result == "mic_unavailable"
+    assert sockets == []                               # never opened the paid leg
+    assert daemon.status.data["phase"] == "ended"
+    assert "cannot open the microphone" in capsys.readouterr().err
 
 
 async def test_shutdown_plays_falling_cue_and_closes(tmp_path):

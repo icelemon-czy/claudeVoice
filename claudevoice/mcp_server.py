@@ -8,8 +8,9 @@ to be spoken. Claude (chat) drives the loop:
     voice_start → (user speaks) → voice_listen → Claude works → voice_say → voice_listen …
 
 No socket, no hooks, no plugin. Run as a stdio MCP server (see mcpb/ for the desktop bundle).
-The mic device must actually capture (a closed MacBook lid hardware-disables the built-in
-mic — use AirPods / an external mic, configured via CLAUDEVOICE_INPUT_DEVICE).
+With no device configured the call follows the Mac's current default (AirPods when they are
+connected, the built-in mic and speakers otherwise). A closed MacBook lid hardware-disables
+the built-in mic — connect AirPods / an external mic, or open the lid.
 """
 from __future__ import annotations
 
