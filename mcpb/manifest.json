@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.4",
   "name": "claudevoice",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Voice chat for Claude Desktop via Aliyun Qwen realtime. Speak; Claude works and reports by voice. Approvals stay on the keyboard.",
   "display_name": "claudeVoice",
   "author": {

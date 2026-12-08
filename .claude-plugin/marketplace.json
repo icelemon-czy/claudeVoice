@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "Voice-call your Claude Code session with Aliyun Qwen-Omni-Realtime.",
-    "version": "0.1.0"
+    "version": "0.1.2"
   },
   "plugins": [
     {
       "name": "claudevoice",
       "description": "Voice-call this Claude Code session via Aliyun Qwen-Omni-Realtime: you speak, it works, results are read aloud. Approvals stay on the keyboard. macOS.",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "author": {
         "name": "claudeVoice contributors"
       },

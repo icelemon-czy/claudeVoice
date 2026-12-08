@@ -48,7 +48,7 @@ npx @anthropic-ai/mcpb pack <repo>/claudeVoice/mcpb
 # 生成 claudevoice.mcpb → 桌面版 设置 → 扩展 → 安装
 ```
 
-> bundle 的 `pyproject.toml` 从 GitHub 的 `v0.1.0` tag 拉取 `claudevoice` 核心，自包含、可分享。
+> bundle 的 `pyproject.toml` 从 GitHub 的 `v0.1.2` tag 拉取 `claudevoice` 核心，自包含、可分享。
 
 ## 与 Code 版的区别
 

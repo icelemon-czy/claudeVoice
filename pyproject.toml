@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claudevoice"
-version = "0.1.0"
+version = "0.1.2"
 description = "Voice-call your Claude Code session with Aliyun Qwen-Omni-Realtime: you speak, it works, results are read aloud. Approvals stay on the keyboard."
 requires-python = ">=3.12"
 license = { text = "MIT" }
