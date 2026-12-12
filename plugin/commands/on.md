@@ -1,7 +1,7 @@
 ---
 description: "Start a voice call attached to this session (Aliyun Qwen realtime; approvals stay on the keyboard)"
 disable-model-invocation: true
-allowed-tools: Bash(uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.2 claudevoice status)
+allowed-tools: Bash(uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.3 claudevoice status)
 ---
 
 Start a voice call attached to THIS session.
@@ -11,10 +11,10 @@ Do not wrap it in `cd`, a subshell or a script: the daemon proves it belongs to 
 by inheriting this very Bash call's environment.
 
 ```
-uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.2 claudevoice start
+uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.3 claudevoice start
 ```
 
-Then run `uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.2 claudevoice status`
+Then run `uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.3 claudevoice status`
 once and report `phase` and `relay` in one line. A rising tone means the call is live. Right
 after the start, `absent`, `ended` or `exiting` is not this call's result: the first run fetches
 the package via uv, so say the call is still starting. A failed start shows up as the background

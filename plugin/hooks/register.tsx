@@ -8,7 +8,7 @@ const call = atom({ plugin: 'claudevoice', key: 'call' } as const, null as CallS
 })
 
 const PANE = 'claudevoice-monitor'
-const RELEASE = 'git+https://github.com/icelemon-czy/claudeVoice@v0.1.2'
+const RELEASE = 'git+https://github.com/icelemon-czy/claudeVoice@v0.1.3'
 const uvx = (...args: string[]) => ['uvx', '--from', RELEASE, 'claudevoice', ...args]
 // The bracket keeps the pattern from matching the command line that runs it.
 const DAEMON = 'claudevoice star[t]'

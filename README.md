@@ -43,7 +43,7 @@ claude plugin enable claudevoice@claudevoice-local
 uv run claudevoice doctor
 ```
 
-> 插件命令通过 `uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.2` 运行守护进程，
+> 插件命令通过 `uvx --from git+https://github.com/icelemon-czy/claudeVoice@v0.1.3` 运行守护进程，
 > 装好即用，无需本地仓库路径。开发时也可 `uv run claudevoice start` 直接跑。
 
 ## 配置：两条路线
