@@ -18,6 +18,9 @@ const START_GRACE_MS = 90_000
 const SETTLE_MS = 1_200     // how long a daemon gets to close after being asked to
 const TERM_GRACE_MS = 3_000
 const FAILURE = /error|failed|missing|refused|traceback|cannot|busy|already|找不到|失败|无法/i
+// Opt-in: "CLAUDEVOICE_AUTO_START=1" in ~/.config/claudevoice/.env (or the real environment)
+// makes every new session start its call on its own.
+const ENV_FILE = '.config/claudevoice/.env'
 
 let callActive = false
 let activeDir = ''          // session dir of the running daemon found by the poll
@@ -237,6 +240,30 @@ const openMonitor = async ($: any) => {
   await $.ui.open({ id: PANE, title: '🎙 claudeVoice 监控' })
 }
 
+// Whether this session should start its call by itself: CLAUDEVOICE_AUTO_START=1 in the
+// .env snapshot, or the real environment. A missing or unreadable file is simply "off".
+// Parsed the same dumb way config.py parses it: KEY=VALUE, one layer of quotes, no export.
+const autoStartOn = async ($: any, home: string): Promise<boolean> => {
+  try {
+    const text = await $.fs.read(`${home}/${ENV_FILE}`)
+    for (const line of String(text).split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue
+      const eq = trimmed.indexOf('=')
+      const name = trimmed.slice(0, eq).trim()
+      if (name !== 'CLAUDEVOICE_AUTO_START') continue
+      let value = trimmed.slice(eq + 1).trim()
+      if (value.includes('  #')) value = value.split('  #', 1)[0].trim()
+      if (value.length >= 2 && value[0] === value.slice(-1) && (value[0] === '"' || value[0] === "'")) {
+        value = value.slice(1, -1)
+      }
+      if (value.trim() !== '' && value.trim() !== '0') return true
+    }
+  } catch { /* no file: the normal case */ }
+  const v = await $.env.get('CLAUDEVOICE_AUTO_START')
+  return typeof v === 'string' && v.trim() !== '' && v.trim() !== '0'
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'voice-monitor', description: 'Open the claudeVoice call monitor pane' })
@@ -246,6 +273,11 @@ export const register: Register = on => {
     pollNow = () => poll($)
     await pollNow()
     $.clock.every(1500, pollNow)
+    // Opt-in auto-call: a session that opens with the switch on starts its own call,
+    // unless one is already live (a daemon that outlived the previous session).
+    if (await autoStartOn($, home) && !callActive) {
+      void startCall($)
+    }
     return next(e)
   })
 

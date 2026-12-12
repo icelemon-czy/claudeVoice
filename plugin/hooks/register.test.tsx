@@ -46,6 +46,10 @@ type Stubs = {
   child?: () => AsyncGenerator<any, any>
   /** What `pgrep` finds: true = a "claudevoice start" process is still there. One answer per look; the last one repeats. */
   left?: boolean | boolean[]
+  /** The .env snapshot text; a string is returned as the file's content. */
+  envFile?: string
+  /** The real environment: only the names listed answer anything. */
+  env?: Record<string, string>
 }
 
 // Stubs everything the band touches and keeps what a test needs to look at: the files
@@ -58,13 +62,19 @@ const stubs = (on: any, opts: Stubs = {}) => {
   const leftQueue = Array.isArray(opts.left) ? [...opts.left] : [opts.left ?? false]
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'voice-monitor' } }))
-  on('env.get', () => ({ value: '/Users/test' }))
+  on('env.get', (_: any, e: any) => {
+    const value = opts.env ? opts.env[e.name] : (e.name === 'HOME' ? '/Users/test' : undefined)
+    return { value }
+  })
   on('session.id', () => ({ value: 'sid-test' }))
   on('fs.list', () => ({ value: opts.sessions ?? [{ name: 'sid-test', kind: 'dir' }] }))
   on('fs.read', (_: any, e: any) => {
     // status.json is a file: once the mod has rewritten it, that is what it holds.
     const written = seen.writes.filter((w: any) => w.path === e.path).pop()
     if (written) return { value: written.text }
+    if (opts.envFile !== undefined && e.path.endsWith('/.config/claudevoice/.env')) {
+      return { value: opts.envFile }
+    }
     if (opts.status) return opts.status(seen)
     throw new Error('status absent')
   })
@@ -295,4 +305,49 @@ test('a start that fails says why and returns the band to idle', async ($, on) =
   expect(await ui.find({ key: 'call' })).toBeTruthy()
   expect(await ui.find({ key: 'hangup' })).toBeFalsy()
   await ui.unmount()
+})
+
+test('auto-start off: a new session spawns nothing', async ($, on) => {
+  const seen = stubs(on)                       // no .env file: the switch is off
+  await $.session.start(START)
+  expect(seen.spawns).toHaveLength(0)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'call' })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('auto-start on: a new session starts its own call', async ($, on) => {
+  const seen = stubs(on, {
+    envFile: 'CLAUDEVOICE_AUTO_START=1\n',
+    child: async function* () {
+      await seen.clock.sleep(60_000)             // the daemon runs until the test lets it go
+      return { code: null, signal: 'SIGTERM' }
+    },
+  })
+  await $.session.start(START)
+  await seen.clock.advance(1)                    // let the microtask chain in session.start run
+  expect(seen.spawns).toHaveLength(1)          // the daemon was spawned by itself
+  expect(seen.spawns[0].argv.join(' ')).toContain('claudevoice start')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'hangup' })).toBeTruthy()   // 接通中, with a way out
+  await ui.unmount()
+})
+
+test('auto-start reads the real environment too', async ($, on) => {
+  const seen = stubs(on, {
+    env: { CLAUDEVOICE_AUTO_START: '1' },
+    child: async function* () {
+      await seen.clock.sleep(60_000)
+      return { code: null, signal: 'SIGTERM' }
+    },
+  })
+  await $.session.start(START)
+  await seen.clock.advance(1)
+  expect(seen.spawns).toHaveLength(1)
+})
+
+test('auto-start off when the real environment says 0', async ($, on) => {
+  const seen = stubs(on, { env: { CLAUDEVOICE_AUTO_START: '0' } })
+  await $.session.start(START)
+  expect(seen.spawns).toHaveLength(0)
 })

@@ -82,13 +82,28 @@ QWEN_VAD=semantic_vad
 | `/claudevoice:on` | 在当前会话开始通话（会请求一次启动批准） |
 | `/claudevoice:status` | 一行状态 |
 | `/claudevoice:off` | 挂断 |
+| `voice-monitor` | 打开 🎙 监控面板（状态/模型/音色/统计 + 开始/挂断按钮） |
 
 或直接说"挂断吧"。安静 10 分钟自动挂断。建议戴耳机（WebSocket 无服务端回声消除）。
+
+输入框上方还有一条快捷带：🎙 语音通话 / ⏹ 挂断 / 📊 监控面板（显示模型、音色、relay、已听句数、派活次数、待办）。命令面板里可用 `voice-monitor` 命令打开监控面板。
+
+### 默认自动开始通话
+
+在 `~/.config/claudevoice/.env` 中设置：
+
+```
+CLAUDEVOICE_AUTO_START=1
+```
+
+此后**每个新的 Claude Code 会话**都会自动开始语音通话，无需手动按按钮或输入 `/claudevoice:on`。
+如果已有通话在运行（例如上一个会话留下的守护进程仍存活），则不会重复开始。
+也可以把该变量放进真实环境变量中，但真实环境变量的优先级**低于** `.env` 文件（与 `config.py` 一致：文件里的值覆盖环境变量）。
 
 ## 安全设计
 
 - **语音永不批准权限**：守护进程没有按键面，权限确认只能你在键盘上回答。
-- **启动需你批准**：`on` 命令不在白名单，开麦+付费连接前会弹确认。
+- **启动默认需你批准**：`on` 命令不在白名单，开麦+付费连接前会弹确认。若显式设置 `CLAUDEVOICE_AUTO_START=1`，新会话会自动开始通话，无需批准。
 - **什么离开你的电脑**：麦克风音频 + 语音聊天所需内容（你的提示、Claude 的进度/结果）发给你配置的阿里云语音服务。通话状态留在本地（`0700`），不含文本预览/token。
 - **只接入启动它的会话**：peer-pid 校验先于鉴权；写开始即不重发。
 - 密钥不进 argv/日志/状态文件。
@@ -98,7 +113,7 @@ QWEN_VAD=semantic_vad
 模块见 [claudevoice/](claudevoice/)：`config`（凭证/脱敏/URI）、`relay`（消息 socket）、`state`（状态/inbox）、`qwen`（协议适配，omni/audio 双家族）、`audio`（双锁播放槽/打断）、`strategy`（claim-join 派发）、`daemon`（生命周期）、`cli`。
 
 ```bash
-uv run pytest          # 121 个单元测试
+uv run pytest          # 153 个单元测试
 uv run claudevoice doctor
 ```
 
